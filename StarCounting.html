@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Count & Match Game</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Tone.js for sound --><script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        /* A simple animation for an incorrect answer */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); }
+            20%, 40%, 60%, 80% { transform: translateX(10px); }
+        }
+
+        .shake {
+            animation: shake 0.5s ease-in-out;
+        }
+
+        /* A simple animation for a correct answer */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        .pop {
+            animation: pop 0.3s ease-in-out;
+        }
+
+        /* Custom colors for stars */
+        .star-blue { fill: #3b82f6; stroke: #2563eb; }
+        .star-red { fill: #ef4444; stroke: #dc2626; }
+        .star-yellow { fill: #f59e0b; stroke: #d97706; }
+        .star-green { fill: #22c55e; stroke: #16a34a; }
+        .star-purple { fill: #a855f7; stroke: #9333ea; }
+        
+        /* Ensure the app is full-height for better centering */
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* --- New Celebration Dog Styles --- */
+        #celebration-dog {
+            position: absolute;
+            top: 40%;
+            left: -200px; /* Start off-screen */
+            width: 150px;
+            z-index: 100;
+            display: none; /* Hidden by default */
+        }
+
+        .dog-jump-animation {
+            display: block !important;
+            /* Animation: name, duration, timing-function, delay, iteration-count */
+            animation: jump-across 4s ease-in-out 1;
+        }
+
+        /* Speech bubble */
+        #dog-message {
+            position: absolute;
+            bottom: 100%; /* Position above the dog */
+            left: 50%;
+            transform: translateX(-50%);
+            background: #fff;
+            border: 2px solid #3b82f6;
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #3b82f6;
+            white-space: nowrap; /* Keep "Great Job!" on one line */
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+        /* Bubble tail */
+        #dog-message::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 10px;
+            border-style: solid;
+            border-color: #3b82f6 transparent transparent transparent;
+        }
+
+        @keyframes jump-across {
+            0% {
+                left: -200px;
+                transform: translateY(20px) rotate(-15deg);
+            }
+            25% {
+                transform: translateY(-60px) rotate(15deg);
+            }
+            50% {
+                left: 50%;
+                transform: translateY(20px) rotate(-15deg);
+            }
+            75% {
+                transform: translateY(-60px) rotate(15deg);
+            }
+            100% {
+                left: 110%; /* Move fully off-screen */
+                transform: translateY(20px) rotate(-15deg);
+            }
+        }
+        /* --- End New Styles --- */
+
+    </style>
+</head>
+<body class="bg-blue-50 flex items-center justify-center w-full h-full">
+
+    <!-- --- New Start Screen --- --><div id="start-overlay" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-blue-50 p-4">
+        <h1 class="text-4xl md:text-6xl font-bold text-blue-600 mb-6 text-center">Count & Match</h1>
+        <button id="start-button" class="px-10 py-5 bg-blue-500 text-white text-2xl font-semibold rounded-lg shadow-lg hover:bg-blue-600 transition-all transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-300">
+            Click to Start
+        </button>
+    </div>
+    <!-- --- End Start Screen --- --><!-- --- Game Container (Now hidden by default) --- --><div id="game-container" class="w-full max-w-2xl p-4 hidden"> <!-- Added id and 'hidden' class --><!-- Game Card --><div class="bg-white rounded-2xl shadow-xl p-6 md:p-10 w-full">
+
+            <!-- Header: Score and Feedback --><div class="flex justify-between items-center mb-6 h-16">
+                <!-- Score Display --><div class="flex items-center">
+                    <span id="score-display" class="text-5xl font-bold text-gray-700">0</span>
+                </div>
+                <!-- Feedback Icon --><div id="feedback-icon" class="w-16 h-16">
+                    <!-- This will be populated with a Check or X icon --></div>
+
+                <!-- --- NEW: Accuracy Display --- --><div class="text-right">
+                    <div class="text-sm text-gray-500">Accuracy:</div>
+                    <div id="accuracy-display" class="text-xl font-bold text-gray-700">0 / 0 (0%)</div>
+                </div>
+                <!-- --- END NEW --- --></div>
+
+            <!-- Problem Area: Where stars appear --><div id="problem-area" class="bg-gray-100 rounded-lg min-h-[200px] p-4 flex flex-wrap items-center justify-center gap-3 md:gap-4 mb-6">
+                <!-- Stars will be dynamically added here --></div>
+
+            <!-- Answer Area: Number buttons --><div id="answer-area" class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <!-- Answer buttons will be dynamically added here --></div>
+
+        </div>
+    </div> <!-- --- End Game Container --- --><!-- --- New Celebration Dog HTML --- --><!-- This is hidden by default and positioned absolutely --><div id="celebration-dog">
+        <div id="dog-message">Great Job!</div>
+        <!-- Simple SVG of a jumping dog --><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <g transform="translate(5, 10)">
+                <path d="M50.6,33.2c-2.3-1.6-5.4-0.9-7,1.4c-1.6,2.3-0.9,5.4,1.4,7c2.3,1.6,5.4,0.9,7-1.4C53.6,37.9,52.9,34.8,50.6,33.2z" fill="#f59e0b"/>
+                <path d="M86.1,43.2c1.7-1,2.3-3.1,1.3-4.8c-1-1.7-3.1-2.3-4.8-1.3c-1.7,1-2.3,3.1-1.3,4.8C82.3,43.6,84.4,44.2,86.1,43.2z" fill="#f59e0b"/>
+                <path d="M63,22.8c-2.3-1.6-5.4-0.9-7,1.4c-1.6,2.3-0.9,5.4,1.4,7c2.3,1.6,5.4,0.9,7-1.4C66,27.5,65.3,24.4,63,22.8z" fill="#f59e0b"/>
+                <path d="M72,40.1c-1-4.9-5.8-7.9-10.7-6.9c-4.9,1-7.9,5.8-6.9,10.7c0.8,3.9,4,6.9,7.8,6.9c1,0,2.1-0.2,3-0.6c-1.3,2.4-1.9,5-1.9,7.7c0,9.3,7.6,16.9,16.9,16.9c8.4,0,15.4-6.2,16.7-14.3c0.4-2.7,0.7-5.5,0.7-8.3c0-0.2,0-0.4,0-0.6C98.3,40,86.4,30.3,72,40.1z" fill="#A0522D"/>
+                <path d="M63.1,13.6c-4.9,1-7.9,5.8-6.9,10.7c1,4.9,5.8,7.9,10.7,6.9c4.9-1,7.9-5.8,6.9-10.7C72.8,15.6,68,12.6,63.1,13.6z" fill="#f59e0b"/>
+                <path d="M37.9,40.1c-1-4.9-5.8-7.9-10.7-6.9c-4.9,1-7.9,5.8-6.9,10.7c0.8,3.9,4,6.9,7.8,6.9c1,0,2.1-0.2,3-0.6c-1.3,2.4-1.9,5-1.9,7.7c0,9.3,7.6,16.9,16.9,16.9c8.4,0,15.4-6.2,16.7-14.3c0.4-2.7,0.7-5.5,0.7-8.3c0-0.2,0-0.4,0-0.6C63.2,40,51.3,30.3,37.9,40.1z" fill="#A0522D"/>
+                <path d="M28.1,13.6c-4.9,1-7.9,5.8-6.9,10.7c1,4.9,5.8,7.9,10.7,6.9c4.9-1,7.9-5.8,6.9-10.7C37.8,15.6,33,12.6,28.1,13.6z" fill="#f59e0b"/>
+                <path d="M50,7.8C35.8,7.8,24.4,19.3,24.4,33.4c0,2.1,0.3,4.2,0.7,6.1c1.2,5.2,5.8,9.1,11.3,9.1c3.1,0,6-1.3,8-3.3c2,2.1,4.9,3.3,8,3.3c5.5,0,10.1-3.8,11.3-9.1c0.5-2,0.7-4,0.7-6.1C64.4,19.3,50,7.8,50,7.8z" fill="#D2691E"/>
+                <path d="M50,7.8C35.8,7.8,24.4,19.3,24.4,33.4c0,1,0.1,2,0.2,3c-5,0.2-9,4.2-9,9.2c0,4,2.5,7.4,6,8.7c-0.1,0.5-0.1,1-0.1,1.5c0,10.8,8.8,19.6,19.6,19.6c10.8,0,19.6-8.8,19.6-19.6c0-0.5,0-1-0.1-1.5c3.5-1.3,6-4.7,6-8.7c0-5-4-9.1-9-9.2c0.1-1,0.2-2,0.2-3C75.6,19.3,50,7.8,50,7.8z" fill="#D2691E"/>
+                <ellipse cx="40.8" cy="27.4" rx="2.5" ry="3.7" fill="#000"/>
+                <ellipse cx="59.2" cy="27.4" rx="2.5" ry="3.7" fill="#000"/>
+                <path d="M50,37.4c-2.8,0-5.1-2.3-5.1-5.1c0-2.8,2.3-5.1,5.1-5.1s5.1,2.3,5.1,5.1C55.1,35.1,52.8,37.4,50,37.4z" fill="#000"/>
+            </g>
+        </svg>
+    </div>
+    <!-- --- End Celebration Dog HTML --- --><script>
+        // DOM Elements
+        const scoreDisplay = document.getElementById('score-display');
+        const problemArea = document.getElementById('problem-area');
+        const answerArea = document.getElementById('answer-area');
+        const feedbackIcon = document.getElementById('feedback-icon');
+        const accuracyDisplay = document.getElementById('accuracy-display'); // NEW
+        // --- New elements for start screen ---
+        const startOverlay = document.getElementById('start-overlay');
+        const startButton = document.getElementById('start-button');
+        const gameContainer = document.getElementById('game-container');
+
+        // --- NEW: Define handlers for problem area hover ---
+        let problemHoverEnterHandler = null;
+        let problemHoverLeaveHandler = null;
+
+        // Game State
+        let score = 0;
+        let currentCorrectAnswer = 0;
+        let isChecking = false; // Prevents multiple clicks
+        let audioStarted = false; // Flag to start audio context
+
+        // --- NEW: Accuracy Tracking ---
+        let firstGuessCorrect = 0;
+        let totalProblemsAttempted = 0;
+        let currentProblemGuesses = 0; // Tracks guesses for the current problem
+
+        // Create a simple synth for our sound
+        const synth = new Tone.Synth().toDestination();
+
+        // Star SVG template
+        const starColors = ['star-blue', 'star-red', 'star-yellow', 'star-green', 'star-purple'];
+        
+        function getStarSVG(type = 'problem') {
+            let sizeClass = 'w-12 h-12 md:w-16 md:h-16';
+            let colorClass = starColors[Math.floor(Math.random() * starColors.length)];
+
+            if (type === 'button') {
+                // Use smaller, single-color stars for the buttons
+                sizeClass = 'w-6 h-6 md:w-8 md:h-8';
+                colorClass = 'star-yellow'; // All button stars are yellow for clarity
+            }
+
+            return `
+                <svg class="${sizeClass} ${colorClass}" viewBox="0 0 24 24" fill="currentColor" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.31h5.414c.495 0 .708.656.34.99l-4.38 3.185a.563.563 0 00-.22.503l1.63 5.093c.145.453-.374.834-.78.514l-4.32-3.15a.563.563 0 00-.642 0l-4.32 3.15c-.406.32-.925-.061-.78-.514l1.63-5.093a.563.563 0 00-.22.503l-4.38-3.185c-.368-.334-.155-.99.34-.99h5.414a.563.563 0 00.475.31l2.125-5.111z" />
+                </svg>
+            `;
+        }
+
+        // Utility: Shuffle an array
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // --- New Function to prime speech synthesis ---
+        function primeSpeechSynthesis() {
+            if ('speechSynthesis' in window) {
+                // Speak a blank space. This is a common trick to 
+                // get the browser's speech engine ready.
+                const utterance = new SpeechSynthesisUtterance(' ');
+                window.speechSynthesis.speak(utterance);
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        // --- New Speech Synthesis Functions ---
+        function speakNumber(number) {
+            // Check if speech synthesis is supported
+            if ('speechSynthesis' in window) {
+                // Stop any previous/lingering speech
+                window.speechSynthesis.cancel(); 
+                
+                const utterance = new SpeechSynthesisUtterance();
+                utterance.text = number.toString();
+                utterance.lang = 'en-US';
+                utterance.rate = 1.0; // Normal speed
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        function stopSpeech() {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        }
+        // --- End New Speech Functions ---
+
+        // --- New Function to Trigger Celebration ---
+        function triggerCelebration() {
+            const dog = document.getElementById('celebration-dog');
+            if (dog) {
+                dog.style.display = 'block'; // Make it visible
+                dog.classList.add('dog-jump-animation');
+
+                // After the animation finishes (4 seconds), hide it again
+                setTimeout(() => {
+                    dog.style.display = 'none';
+                    dog.classList.remove('dog-jump-animation');
+                }, 4000); // This duration MUST match the CSS animation duration
+            }
+        }
+
+        // --- NEW: Function to update accuracy display ---
+        function updateAccuracyDisplay() {
+            let percentage = 0;
+            if (totalProblemsAttempted > 0) {
+                percentage = Math.round((firstGuessCorrect / totalProblemsAttempted) * 100);
+            }
+            accuracyDisplay.textContent = `${firstGuessCorrect} / ${totalProblemsAttempted} (${percentage}%)`;
+        }
+
+
+        // Generate a new problem
+        function generateProblem() {
+            // --- NEW: Clear any pending speech ---
+            stopSpeech();
+
+            // --- NEW: Remove old listeners from problem area ---
+            if (problemHoverEnterHandler) {
+                problemArea.removeEventListener('mouseenter', problemHoverEnterHandler);
+            }
+            if (problemHoverLeaveHandler) {
+                problemArea.removeEventListener('mouseleave', problemHoverLeaveHandler);
+            }
+
+            // Reset state
+            isChecking = true; // MODIFIED: Set to true to prevent clicks during delay
+            feedbackIcon.innerHTML = '';
+            problemArea.innerHTML = '';
+            answerArea.innerHTML = '';
+            currentProblemGuesses = 0; // Reset for new problem
+
+            // 1. Determine correct answer (1 to 9)
+            currentCorrectAnswer = Math.floor(Math.random() * 9) + 1;
+
+            // --- NEW: Create and add new listeners for problem area ---
+            problemHoverEnterHandler = () => speakNumber(currentCorrectAnswer);
+            problemHoverLeaveHandler = () => stopSpeech();
+
+            problemArea.addEventListener('mouseenter', problemHoverEnterHandler);
+            problemArea.addEventListener('mouseleave', problemHoverLeaveHandler);
+
+
+            // 2. Generate and add stars to the problem area
+            for (let i = 0; i < currentCorrectAnswer; i++) {
+                problemArea.innerHTML += getStarSVG('problem');
+            }
+
+            // 3. Generate answer options
+            let options = [currentCorrectAnswer];
+            
+            // Add two unique wrong answers
+            while (options.length < 3) {
+                let wrongAnswer = Math.floor(Math.random() * 9) + 1;
+                if (!options.includes(wrongAnswer)) {
+                    options.push(wrongAnswer);
+                }
+            }
+            
+            // If the student is doing well (score > 5), add a 4th option
+            if (score > 5) {
+                 while (options.length < 4) {
+                    let wrongAnswer = Math.floor(Math.random() * 9) + 1;
+                    if (!options.includes(wrongAnswer)) {
+                        options.push(wrongAnswer);
+                    }
+                }
+            }
+
+            // Shuffle the options
+            const shuffledOptions = shuffle(options);
+
+            // 4. Create and add buttons to the answer area
+            // --- NEW: Add a delay before showing answers ---
+            setTimeout(() => {
+                shuffledOptions.forEach(option => {
+                    const button = document.createElement('button');
+                    
+                    // --- FIX: Correctly add classes to the button ---
+                    button.classList.add(
+                        'w-full', 'min-h-[80px]', 'rounded-lg',
+                        'flex', 'flex-wrap', 'items-center', 'justify-center', 'gap-1', 'p-2', // Allow stars to wrap
+                        'transition-all', 'duration-200',
+                        'shadow-lg', 'hover:shadow-xl', 'bg-blue-500', 'hover:bg-blue-600',
+                        'focus:outline-none', 'focus:ring-4', 'focus:ring-blue-300'
+                    );
+                    // --- END FIX ---
+                
+                    // Generate stars inside the button instead of text
+                    let starsInButton = '';
+                    for (let i = 0; i < option; i++) {
+                        starsInButton += getStarSVG('button'); // Use 'button' type for small stars
+                    }
+                    button.innerHTML = starsInButton;
+                    
+                    // Add event listener
+                    button.addEventListener('click', () => checkAnswer(option, button));
+                    
+                    // --- FIX: Re-add hover-to-speak listeners ---
+                    button.addEventListener('mouseenter', () => speakNumber(option));
+                    button.addEventListener('mouseleave', () => stopSpeech());
+                    // --- END FIX ---
+                    
+                    answerArea.appendChild(button);
+                });
+                
+                // --- NEW: Re-enable checking now that buttons are visible ---
+                isChecking = false; 
+            }, 3000); // MODIFIED: 3 second delay to encourage counting/listening
+        }
+
+        // Check the user's answer
+        function checkAnswer(selectedAnswer, button) {
+            // --- NEW: Stop any speech on click ---
+            stopSpeech();
+
+            if (isChecking) return; // Don't allow clicking while checking
+            // isChecking = true; // No longer set to true immediately on click
+
+            currentProblemGuesses++; // Increment guess count for this problem
+            
+            // Disable all buttons initially if it's the first guess attempt for feedback
+            if (currentProblemGuesses === 1) {
+                // We don't disable all immediately, only the incorrect one if chosen
+            }
+
+
+            if (selectedAnswer === currentCorrectAnswer) {
+                // --- CORRECT ANSWER ---
+                score++;
+                scoreDisplay.textContent = score;
+
+                // --- NEW: Update accuracy only on first correct guess for a problem ---
+                if (currentProblemGuesses === 1) {
+                    firstGuessCorrect++;
+                }
+                totalProblemsAttempted++; // Increment total problems solved
+                updateAccuracyDisplay(); // Update the display
+
+                // Play a fun, celebratory sound
+                const now = Tone.now();
+                synth.triggerAttackRelease("C5", "8n", now);
+                synth.triggerAttackRelease("G5", "8n", now + 0.15);
+
+                // Show green checkmark
+                feedbackIcon.innerHTML = `
+                    <svg class="w-16 h-16 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+                    </svg>`;
+                
+                // Style button
+                button.classList.remove('bg-blue-500', 'hover:bg-blue-600');
+                button.classList.add('bg-green-500', 'pop');
+                
+                // --- NEW: Disable all buttons so no more clicks for this problem ---
+                Array.from(answerArea.children).forEach(btn => btn.disabled = true);
+                isChecking = true; // Prevent further clicks on other buttons
+
+                // --- Check for 50-level celebration ---
+                if (score > 0 && score % 50 === 0) {
+                    // Trigger the dog celebration!
+                    triggerCelebration(); 
+                    // Wait for the dog animation (4s) + pop (1.5s)
+                    setTimeout(generateProblem, 4500); 
+                } else {
+                    // Load next problem after a normal short delay
+                    setTimeout(generateProblem, 1500);
+                }
+
+            } else {
+                // --- WRONG ANSWER ---
+                
+                // Show red X
+                feedbackIcon.innerHTML = `
+                    <svg class="w-16 h-16 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>`;
+
+                // Style button
+                button.classList.remove('bg-blue-500', 'hover:bg-blue-600');
+                button.classList.add('bg-red-500', 'shake');
+
+                // --- Disable ONLY the INCORRECT button temporarily ---
+                button.disabled = true;
+
+                // Re-enable other buttons after a delay, clear feedback
+                setTimeout(() => {
+                    feedbackIcon.innerHTML = '';
+                    button.classList.remove('bg-red-500', 'shake');
+                    // We don't add back bg-blue-500 here because it's disabled.
+                    // The generateProblem function will recreate them correctly.
+                    
+                    // Allow clicking again, but only for remaining non-disabled buttons
+                    // isChecking = false; // Re-enable if we want to allow more guesses without penalty
+                }, 2500); // MODIFIED: Increased delay to 2.5 seconds for incorrect guesses
+            }
+        }
+
+        // --- UPDATED: Start the game when the START BUTTON is clicked ---
+        startButton.addEventListener('click', () => {
+            // 1. Start Tone.js audio context
+            Tone.start();
+            audioStarted = true;
+
+            // 2. Prime the speech synthesis engine
+            primeSpeechSynthesis();
+
+            // 3. Hide the start screen
+            startOverlay.style.display = 'none';
+
+            // 4. Show the game
+            gameContainer.classList.remove('hidden');
+
+            // 5. Generate the first problem
+            generateProblem();
+            updateAccuracyDisplay(); // Initialize accuracy display
+        });
+
+    </script>
+</body>
+</html>
